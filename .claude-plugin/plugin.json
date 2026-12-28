@@ -1,1 +1,1 @@
-{ "name": "auto-effort", "version": "0.1.0", "description": "Classifies each prompt with Haiku and sets the main turn's effort level before work starts", "license": "MIT" }
+{ "name": "auto-effort", "version": "0.2.0", "description": "Starts each turn at the session's effort level and adjusts it only when Haiku finds a reason in the prompt", "license": "MIT" }

@@ -3,13 +3,38 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { TurnStepInput } from 'claude-code'
 
-import { parseLevel, parseSwitch } from './register'
+import { asksUltrathink, levelOf, parseSwitch, parseVerdict } from './register'
 
-test('parses the level word from the classifier reply', () => {
-  expect(parseLevel('high')).toBe('high')
-  expect(parseLevel(' XHigh.\n')).toBe('xhigh')
-  expect(parseLevel('Level: low')).toBe('low')
-  expect(parseLevel('unknown')).toBe(undefined)
+test('parses the verdict word from the classifier reply', () => {
+  expect(parseVerdict('careful')).toBe('careful')
+  expect(parseVerdict(' Long.\n')).toBe('long')
+  expect(parseVerdict('Verdict: quick')).toBe('quick')
+  expect(parseVerdict('unknown')).toBe(undefined)
+})
+
+test('starts from the session level and leaves it only for a reason', () => {
+  expect(levelOf('quick', 'medium')).toBe('low')
+  expect(levelOf('normal', 'medium')).toBe('medium')
+  expect(levelOf('careful', 'medium')).toBe('high')
+  expect(levelOf('long', 'medium')).toBe('xhigh')
+  expect(levelOf('max', 'medium')).toBe('max')
+  expect(levelOf('normal', 'high')).toBe('high')
+  expect(levelOf('careful', 'xhigh')).toBe('xhigh')
+})
+
+test('moves a follow-up one step at most and never up to max', () => {
+  expect(levelOf('same', 'medium', 'high')).toBe('high')
+  expect(levelOf('more', 'medium', 'medium')).toBe('high')
+  expect(levelOf('more', 'medium', 'xhigh')).toBe('xhigh')
+  expect(levelOf('more', 'medium', 'max')).toBe('max')
+  expect(levelOf('less', 'medium', 'high')).toBe('medium')
+  expect(levelOf('less', 'medium', 'low')).toBe('low')
+  expect(levelOf('same', 'medium')).toBe('medium')
+})
+
+test('finds the ultrathink keyword', () => {
+  expect(asksUltrathink('この設計を ultrathink で見直して')).toBe(true)
+  expect(asksUltrathink('think hard')).toBe(false)
 })
 
 test('parses on and off', () => {
@@ -27,7 +52,7 @@ test('sets every main step of a turn to the classified level and leaves subagent
   const sent: (TurnStepInput['effort'])[] = []
   const asked: string[] = []
   const store = new Map<string, unknown>()
-  let reply = 'high'
+  let reply = 'careful'
 
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('command.register', ($, e) => ({ value: { command: e } }) as never)
@@ -60,7 +85,7 @@ test('sets every main step of a turn to the classified level and leaves subagent
   expect(asked.length).toBe(1)
   expect(asked[0]).toContain('Design and build a new plugin system')
 
-  reply = 'low'
+  reply = 'quick'
   await $.turn.start({ turnId: 't2', text: 'hi' })
   await step($, { turnId: 't2' })
   expect(sent.at(-1)).toBe('low')
@@ -75,6 +100,63 @@ test('sets every main step of a turn to the classified level and leaves subagent
   await step($, { turnId: 't4' })
   expect(sent.at(-1)).toBe('medium')
   expect(asked.length).toBe(2)
+})
+
+test('keeps the level through a conversation and respects levels set elsewhere', async ($, on) => {
+  const sent: (TurnStepInput['effort'])[] = []
+  const asked: string[] = []
+  let reply = 'careful'
+
+  on('store.get', () => ({ value: undefined }))
+  on('model.complete', ($, e) => {
+    asked.push(e.prompt)
+
+    return { value: { isAnswered: true, text: reply, usage: { input_tokens: 1, output_tokens: 1 } } } as never
+  })
+  on('turn.start', ($, e) => ({ turnId: e.turnId }))
+  on('turn.step', async function* ($, e) {
+    sent.push(e.effort)
+
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
+  })
+
+  const model = 'claude-test-conversation'
+  await $.turn.start({ turnId: 'c1', text: 'ログインのバグを直して' })
+  await step($, { turnId: 'c1', model })
+  expect(sent.at(-1)).toBe('high')
+  expect(asked.at(-1)).toContain('Conversation: just started')
+
+  reply = 'same'
+  await $.turn.start({ turnId: 'c2', text: 'はい' })
+  await step($, { turnId: 'c2', model })
+  expect(sent.at(-1)).toBe('high')
+  expect(asked.at(-1)).toContain('Conversation: ongoing')
+
+  reply = 'more'
+  await $.turn.start({ turnId: 'c3', text: 'テストが未実行です' })
+  await step($, { turnId: 'c3', model })
+  expect(sent.at(-1)).toBe('xhigh')
+
+  await $.turn.start({ turnId: 'c4', text: 'ultrathink で見直して' })
+  await step($, { turnId: 'c4', model })
+  expect(sent.at(-1)).toBe('medium')
+  expect(asked.length).toBe(3)
+
+  reply = 'same'
+  await $.turn.start({ turnId: 'c5', text: '続けて' })
+  await step($, { turnId: 'c5', model })
+  await step($, { turnId: 'c5', model, index: 1, effort: 'low' })
+  await step($, { turnId: 'c5', model, index: 2 })
+  expect(sent.slice(-3)).toEqual(['xhigh', 'low', 'xhigh'])
+
+  await $.turn.start({ turnId: 'c6', text: '続けて' })
+  await step($, { turnId: 'c6', model: 'claude-test-other' })
+  expect(sent.at(-1)).toBe('medium')
+  expect(asked.at(-1)).toContain('Conversation: just started')
+
+  await $.turn.start({ turnId: 'c7', text: '続けて' })
+  await step($, { turnId: 'c7', model, effort: 42 })
+  expect(sent.at(-1)).toBe(42)
 })
 
 test('keeps the session level when the classifier gives no level', async ($, on) => {
