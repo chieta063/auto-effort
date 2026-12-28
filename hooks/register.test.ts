@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { Engine } from 'claude-code/testing'
-import type { TurnStepInput } from 'claude-code'
+import type { On, TurnStepInput } from 'claude-code'
 
 import { asksUltrathink, levelOf, parseSwitch, parseVerdict } from './register'
 
@@ -50,11 +50,36 @@ const step = async ($: Engine, input: Partial<TurnStepInput> & { turnId: string 
   }
 }
 
-test('sets every main step of a turn to the classified level and leaves subagents alone', async ($, on) => {
+const recordSteps = (on: On) => {
   const sent: (TurnStepInput['effort'])[] = []
+
+  on('turn.start', ($, e) => ({ turnId: e.turnId }))
+  on('turn.step', async function* ($, e) {
+    sent.push(e.effort)
+
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
+  })
+
+  return sent
+}
+
+const recordAsked = (on: On, reply: () => string) => {
   const asked: string[] = []
+
+  on('model.complete', ($, e) => {
+    asked.push(e.prompt)
+
+    return { value: { isAnswered: true, text: reply(), usage: { input_tokens: 1, output_tokens: 1 } } } as never
+  })
+
+  return asked
+}
+
+test('sets every main step of a turn to the classified level and leaves subagents alone', async ($, on) => {
   const store = new Map<string, unknown>()
   let reply = 'careful'
+  const sent = recordSteps(on)
+  const asked = recordAsked(on, () => reply)
 
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('command.register', ($, e) => ({ value: { command: e } }) as never)
@@ -64,18 +89,7 @@ test('sets every main step of a turn to the classified level and leaves subagent
 
     return { value: undefined }
   })
-  on('model.complete', ($, e) => {
-    asked.push(e.prompt)
-
-    return { value: { isAnswered: true, text: reply, usage: { input_tokens: 1, output_tokens: 1 } } } as never
-  })
-  on('turn.start', ($, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
-  on('turn.step', async function* ($, e) {
-    sent.push(e.effort)
-
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
-  })
 
   await $.session.start({ source: 'startup', cwd: '/tmp' } as never)
 
@@ -105,22 +119,11 @@ test('sets every main step of a turn to the classified level and leaves subagent
 })
 
 test('keeps the level through a conversation and respects levels set elsewhere', async ($, on) => {
-  const sent: (TurnStepInput['effort'])[] = []
-  const asked: string[] = []
   let reply = 'careful'
+  const sent = recordSteps(on)
+  const asked = recordAsked(on, () => reply)
 
   on('store.get', () => ({ value: undefined }))
-  on('model.complete', ($, e) => {
-    asked.push(e.prompt)
-
-    return { value: { isAnswered: true, text: reply, usage: { input_tokens: 1, output_tokens: 1 } } } as never
-  })
-  on('turn.start', ($, e) => ({ turnId: e.turnId }))
-  on('turn.step', async function* ($, e) {
-    sent.push(e.effort)
-
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
-  })
 
   const model = 'claude-test-conversation'
   await $.turn.start({ turnId: 'c1', text: 'ログインのバグを直して' })
@@ -167,16 +170,10 @@ test('keeps the level through a conversation and respects levels set elsewhere',
 })
 
 test('keeps the session level when the classifier gives no level', async ($, on) => {
-  const sent: (TurnStepInput['effort'])[] = []
+  const sent = recordSteps(on)
 
   on('store.get', () => ({ value: undefined }))
   on('model.complete', () => ({ value: { isAnswered: false, reason: 'aborted', usage: { input_tokens: 0, output_tokens: 0 } } }) as never)
-  on('turn.start', ($, e) => ({ turnId: e.turnId }))
-  on('turn.step', async function* ($, e) {
-    sent.push(e.effort)
-
-    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn', usage: null }
-  })
 
   await $.turn.start({ turnId: 't1', text: 'fix the bug' })
   await step($, { turnId: 't1', effort: 'xhigh' })

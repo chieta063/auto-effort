@@ -6,6 +6,8 @@ const CLASSIFIER_MODEL = 'haiku'
 const TIMEOUT_MS = 8000
 const MAX_PROMPT_CHARS = 4000
 const LEVELS: readonly ModelEffort[] = ['low', 'medium', 'high', 'xhigh', 'max']
+const ONE_UP: Record<ModelEffort, ModelEffort> = { low: 'medium', medium: 'high', high: 'xhigh', xhigh: 'xhigh', max: 'max' }
+const ONE_DOWN: Record<ModelEffort, ModelEffort> = { low: 'low', medium: 'low', high: 'medium', xhigh: 'high', max: 'xhigh' }
 const VERDICTS = ['quick', 'normal', 'careful', 'long', 'max', 'same', 'more', 'less'] as const
 
 export type Verdict = (typeof VERDICTS)[number]
@@ -32,7 +34,6 @@ Reply with exactly one word: quick, normal, careful, long, max, same, more, or l
 
 export const parseVerdict = (text: string): Verdict | undefined => {
   const words: readonly string[] = text.toLowerCase().match(/[a-z]+/g) ?? []
-
   const found = VERDICTS.filter(verdict => words.includes(verdict))
 
   return found.length === 1 ? found[0] : undefined
@@ -40,11 +41,6 @@ export const parseVerdict = (text: string): Verdict | undefined => {
 
 const atLeast = (level: ModelEffort, floor: ModelEffort): ModelEffort =>
   LEVELS.indexOf(level) < LEVELS.indexOf(floor) ? floor : level
-
-const oneUp = (level: ModelEffort): ModelEffort =>
-  level === 'max' ? level : (LEVELS[Math.min(LEVELS.indexOf(level) + 1, LEVELS.indexOf('xhigh'))] ?? level)
-
-const oneDown = (level: ModelEffort): ModelEffort => LEVELS[Math.max(LEVELS.indexOf(level) - 1, 0)] ?? level
 
 export const levelOf = (verdict: Verdict, base: ModelEffort, current: ModelEffort = base): ModelEffort => {
   switch (verdict) {
@@ -61,9 +57,9 @@ export const levelOf = (verdict: Verdict, base: ModelEffort, current: ModelEffor
     case 'same':
       return current
     case 'more':
-      return oneUp(current)
+      return ONE_UP[current]
     case 'less':
-      return oneDown(current)
+      return ONE_DOWN[current]
   }
 }
 
@@ -83,8 +79,8 @@ export const parseSwitch = (args: string): boolean | undefined => {
   return undefined
 }
 
-type Conversation = { model: string; base: ModelEffort; level: ModelEffort }
-type Turn = { base: ModelEffort; level: ModelEffort | undefined }
+type Turn = { base: ModelEffort; level: ModelEffort }
+type Conversation = Turn & { model: string }
 
 const prompts = new Map<string, string>()
 const turns = new Map<string, Turn>()
@@ -117,19 +113,19 @@ async function startTurn($: EngineInterface, turnId: string, model: string, base
   prompts.delete(turnId)
 
   if (asksUltrathink(text)) {
-    return { base, level: undefined }
+    return { base, level: base }
   }
 
   const current = conversation?.model === model && conversation.base === base ? conversation.level : undefined
 
   if (text === '') {
-    return { base, level: current }
+    return { base, level: current ?? base }
   }
 
   const verdict = await classify($, text, current).catch(() => undefined)
 
   if (verdict === undefined) {
-    return { base, level: undefined }
+    return { base, level: base }
   }
 
   const level = levelOf(verdict, base, current)
@@ -183,6 +179,6 @@ export const register: Register = on => {
     const turn = turns.get(e.turnId) ?? (await startTurn($, e.turnId, e.model, e.effort))
     turns.set(e.turnId, turn)
 
-    return yield* next(turn.level === undefined || e.effort !== turn.base ? e : { ...e, effort: turn.level })
+    return yield* next(e.effort === turn.base ? { ...e, effort: turn.level } : e)
   })
 }
