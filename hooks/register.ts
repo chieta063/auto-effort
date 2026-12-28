@@ -182,7 +182,13 @@ export const register: Register = on => {
   })
 
   on('turn.step', async function* ($, e, next) {
-    if (e.agentId !== undefined || typeof e.effort !== 'string' || !(await isEnabled($))) {
+    if (e.agentId !== undefined || typeof e.effort !== 'string') {
+      return yield* next(e)
+    }
+
+    if (!(await isEnabled($))) {
+      conversation = undefined
+
       return yield* next(e)
     }
 
