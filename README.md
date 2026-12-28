@@ -15,7 +15,7 @@ When a turn begins, the mod sends the prompt to Haiku (at effort `low`), which s
 | Says Claude skipped files, tests or checks, or stopped partway | one step up, to `xhigh` at most |
 | Says Claude did more than was asked | one step down |
 
-The session's level is the one you saved or picked with `/effort`, or else the model's default. Changing the model or that level starts over from it.
+The session's level is the one you saved or picked with `/effort`, or else the model's default. Changing the model or that level, or running `/clear`, starts over from it.
 
 - Subagents keep their own effort.
 - A prompt with `ultrathink`, and a level that changes in the middle of a turn (a skill's `effort`), are left alone.

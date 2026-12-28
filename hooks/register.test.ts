@@ -169,6 +169,41 @@ test('keeps the level through a conversation and respects levels set elsewhere',
   expect(sent.at(-1)).toBe(42)
 })
 
+test('forgets the level of earlier work when the classifier fails or the session ends', async ($, on) => {
+  let reply = 'max'
+  const sent = recordSteps(on)
+  const asked = recordAsked(on, () => reply)
+
+  on('store.get', () => ({ value: undefined }))
+  on('session.end', ($, e) => ({ sessionId: e.sessionId }))
+
+  const model = 'claude-test-forget'
+  const run = async (turnId: string, text: string) => {
+    await $.turn.start({ turnId, text })
+    await step($, { turnId, model })
+  }
+
+  await run('f1', 'max で調べて')
+  expect(sent.at(-1)).toBe('max')
+
+  reply = 'unknown'
+  await run('f2', '別の画面を作って')
+  expect(sent.at(-1)).toBe('medium')
+
+  reply = 'same'
+  await run('f3', '続けて')
+  expect(sent.at(-1)).toBe('medium')
+
+  reply = 'max'
+  await run('f4', 'max で調べて')
+  await $.session.end({ reason: 'clear', sessionId: 's1', resume: { id: 's1' } } as never)
+
+  reply = 'same'
+  await run('f5', 'もう少し短くして')
+  expect(sent.at(-1)).toBe('medium')
+  expect(asked.at(-1)).toContain('Conversation: just started')
+})
+
 test('keeps the session level when the classifier gives no level', async ($, on) => {
   const sent = recordSteps(on)
 

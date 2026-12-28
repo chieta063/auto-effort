@@ -125,6 +125,8 @@ async function startTurn($: EngineInterface, turnId: string, model: string, base
   const verdict = await classify($, text, current).catch(() => undefined)
 
   if (verdict === undefined) {
+    conversation = { model, base, level: base }
+
     return { base, level: base }
   }
 
@@ -140,6 +142,14 @@ export const register: Register = on => {
       name: COMMAND,
       description: 'Turn automatic effort selection on or off (/auto-effort on|off)',
     })
+
+    return next(e)
+  })
+
+  on('session.end', async ($, e, next) => {
+    prompts.clear()
+    turns.clear()
+    conversation = undefined
 
     return next(e)
   })
