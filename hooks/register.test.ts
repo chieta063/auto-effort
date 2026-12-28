@@ -10,6 +10,8 @@ test('parses the verdict word from the classifier reply', () => {
   expect(parseVerdict(' Long.\n')).toBe('long')
   expect(parseVerdict('Verdict: quick')).toBe('quick')
   expect(parseVerdict('unknown')).toBe(undefined)
+  expect(parseVerdict('This is no longer a normal request')).toBe('normal')
+  expect(parseVerdict('long, or maybe normal')).toBe(undefined)
 })
 
 test('starts from the session level and leaves it only for a reason', () => {

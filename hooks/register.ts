@@ -33,7 +33,9 @@ Reply with exactly one word: quick, normal, careful, long, max, same, more, or l
 export const parseVerdict = (text: string): Verdict | undefined => {
   const words: readonly string[] = text.toLowerCase().match(/[a-z]+/g) ?? []
 
-  return VERDICTS.find(verdict => words.includes(verdict))
+  const found = VERDICTS.filter(verdict => words.includes(verdict))
+
+  return found.length === 1 ? found[0] : undefined
 }
 
 const atLeast = (level: ModelEffort, floor: ModelEffort): ModelEffort =>
