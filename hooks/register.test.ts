@@ -92,7 +92,7 @@ test('sets every main step of a turn to the classified level and leaves subagent
 
   await $.turn.start({ turnId: 't3', text: '' })
   await step($, { turnId: 't3' })
-  expect(sent.at(-1)).toBe('low')
+  expect(sent.at(-1)).toBe('high')
   expect(asked.length).toBe(2)
 
   await $.command.run({ command: 'auto-effort', args: 'off' } as never)
@@ -141,6 +141,11 @@ test('keeps the level through a conversation and respects levels set elsewhere',
   await step($, { turnId: 'c4', model })
   expect(sent.at(-1)).toBe('medium')
   expect(asked.length).toBe(3)
+
+  reply = 'quick'
+  await $.turn.start({ turnId: 'c4b', text: 'この関数は何？' })
+  await step($, { turnId: 'c4b', model })
+  expect(sent.at(-1)).toBe('low')
 
   reply = 'same'
   await $.turn.start({ turnId: 'c5', text: '続けて' })

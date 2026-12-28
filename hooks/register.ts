@@ -131,7 +131,7 @@ async function startTurn($: EngineInterface, turnId: string, model: string, base
   }
 
   const level = levelOf(verdict, base, current)
-  conversation = { model, base, level }
+  conversation = { model, base, level: verdict === 'quick' ? (current ?? base) : level }
 
   return { base, level }
 }

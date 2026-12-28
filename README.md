@@ -11,7 +11,7 @@ When a turn begins, the mod sends the prompt to Haiku (at effort `low`), which s
 | Verification matters: bug fixes, unknown causes, reviews, data changes | at least `high` |
 | Autonomous work of more than 30 minutes | at least `xhigh` |
 | The prompt explicitly asks for maximum effort | `max` |
-| Continues or answers the work in progress ("yes", "go ahead") | the previous turn's level |
+| Continues or answers the work in progress ("yes", "go ahead") | the level of that work; a quick aside in between does not lower it |
 | Says Claude skipped files, tests or checks, or stopped partway | one step up, to `xhigh` at most |
 | Says Claude did more than was asked | one step down |
 
@@ -21,7 +21,7 @@ The session's level is the one you saved or picked with `/effort`, or else the m
 - A prompt with `ultrathink`, and a level that changes in the middle of a turn (a skill's `effort`), are left alone.
 - Models without effort support are left alone.
 - If the classifier fails or takes longer than 8 seconds, the session's own level is kept.
-- A turn with no prompt text (a continuation) reuses the previous turn's level.
+- A turn with no prompt text (a continuation) runs at the level of the work in progress.
 - Levels a model does not support, and any `maxEffortLevel` cap, are lowered by Claude Code itself.
 
 ## Commands
