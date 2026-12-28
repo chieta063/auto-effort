@@ -1,13 +1,27 @@
 # auto-effort
 
-A Claude Code mod that picks the reasoning effort level for each turn before work starts.
+A Claude Code mod that starts every turn from the session's effort level and moves away from it only when the prompt gives a reason.
 
-When a turn begins, the mod sends the prompt to Haiku (at effort `low`) and asks it to choose one of `low`, `medium`, `high`, `xhigh` or `max`, following Anthropic's [effort guidance](https://platform.claude.com/docs/en/build-with-claude/effort). Every model request of that main turn is then sent at the chosen level.
+When a turn begins, the mod sends the prompt to Haiku (at effort `low`), which sorts it into one word. Every model request of that main turn is then sent at the matching level. The table follows the effort guidance for [Claude Code](https://code.claude.com/docs/en/model-config#choose-an-effort-level) and the [API](https://platform.claude.com/docs/en/build-with-claude/effort).
+
+| Request | Level |
+| --- | --- |
+| Quick exchange, tiny change, brainstorming | `low` |
+| Everyday work with a clear scope, or unclear how big | the session's level |
+| Verification matters: bug fixes, unknown causes, reviews, data changes | at least `high` |
+| Autonomous work of more than 30 minutes | at least `xhigh` |
+| The prompt explicitly asks for maximum effort | `max` |
+| Continues or answers the work in progress ("yes", "go ahead") | the level of that work; a quick aside in between does not lower it |
+| Says Claude skipped files, tests or checks, or stopped partway | one step up, to `xhigh` at most |
+| Says Claude did more than was asked | one step down |
+
+The session's level is the one you saved or picked with `/effort`, or else the model's default. Changing the model or that level, or running `/clear`, starts over from it.
 
 - Subagents keep their own effort.
+- A prompt with `ultrathink`, and a level that changes in the middle of a turn (a skill's `effort`), are left alone.
 - Models without effort support are left alone.
 - If the classifier fails or takes longer than 8 seconds, the session's own level is kept.
-- A turn with no prompt text (a continuation) reuses the previous level.
+- A turn with no prompt text (a continuation) runs at the level of the work in progress.
 - Levels a model does not support, and any `maxEffortLevel` cap, are lowered by Claude Code itself.
 
 ## Commands
