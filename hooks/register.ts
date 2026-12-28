@@ -14,6 +14,8 @@ export type Verdict = (typeof VERDICTS)[number]
 
 export const SYSTEM = `You sort the user's request to a coding agent (Claude Code) so that it runs with the right amount of work. The default amount suits most requests, so move away from it only for a clear reason. Requests come in any language, often Japanese.
 
+First, if the user explicitly asks for the maximum effort or the deepest possible analysis, reply max, even in a follow-up. Otherwise go to step 1.
+
 Step 1. Only if the conversation is ongoing, check these in order and stop at the first match:
 - more: the user points out that Claude did too little: skipped files or cases, did not run the tests, did not check its work, or stopped partway. "You did not run the tests", "half of it is still undone", "error cases are not covered".
 - less: the user says that Claude did, or is about to do, more work than needed: it changed things nobody asked for, built more than necessary, or took far too long. "Why did you touch other files?", "do not refactor what I did not ask for", "no need for anything that big, keep the change minimal".
